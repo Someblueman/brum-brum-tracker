@@ -23,7 +23,7 @@ from backend.utils.aircraft_database import (
     fetch_flight_route_from_hexdb,
     fetch_airport_info_from_hexdb
 )
-from backend.core.aircraft_type_resolver import resolve_aircraft_type
+from backend.aircraft_type_resolver import resolve_aircraft_type
 from backend.utils.auth import require_auth
 from backend.utils.config import Config
 
@@ -128,66 +128,51 @@ class AircraftTracker:
 
     
     def format_aircraft_list_message(self, aircraft_list: List[Dict[str, Any]]) -> Dict[str, Any]:
-                """
-                Format a list of approaching aircraft for the dashboard.
-                
-                Args:
-                    aircraft_list: List of aircraft state dictionaries
-                    
-                Returns:
-                    Formatted message with aircraft list and ETAs
-                """
-                from backend.utils.geometry import calculate_eta
-                
-                formatted_aircraft = []
-                
-                for aircraft in aircraft_list:
-                    # Skip if no velocity data
-                    if aircraft.get('velocity') is None:
-                        continue
-                    
-                    # Calculate ETA
-                    eta_seconds = calculate_eta(
-                        aircraft['distance_km'],
-                        aircraft['velocity'],
-                        aircraft.get('elevation_angle', 0)
-                    )
-                    
-                    # Skip if ETA is infinite (not approaching)
-                    if eta_seconds == float('inf'):
-                        continue
+        """Format a list of approaching aircraft for the dashboard."""
+        from backend.utils.geometry import calculate_eta
 
-                    # Get Aircraft Type using resolver
-                    icao24 = aircraft['icao24']
-                    aircraft_type = resolve_aircraft_type(icao24)
+        formatted_aircraft: List[Dict[str, Any]] = []
 
-                    # Convert altitude and speed
-                    altitude_ft = aircraft['baro_altitude'] * 3.28084 if aircraft['baro_altitude'] else 0
-                    speed_kmh = aircraft['velocity'] * 3.6 if aircraft['velocity'] else 0
-                    
-                    formatted_aircraft.append({
-                        'icao24': aircraft['icao24'],
-                        'callsign': aircraft.get('callsign', '').strip(),
-                        'bearing': round(aircraft['bearing_from_home'], 1),
-                        'distance_km': round(aircraft['distance_km'], 1),
-                        'altitude_ft': round(altitude_ft),
-                        'speed_kmh': round(speed_kmh),
-                        'eta_seconds': round(eta_seconds),
-                        'eta_minutes': round(eta_seconds / 60, 1),
-                        'aircraft_type': aircraft_type, # Use the new aircraft_type
-                    })
-                
-                # Sort by ETA (closest first)
-                formatted_aircraft.sort(key=lambda x: x['eta_seconds'])
-                
-                message = {
-                    'type': 'approaching_aircraft_list',
-                    'timestamp': datetime.utcnow().isoformat(),
-                    'aircraft_count': len(formatted_aircraft),
-                    'aircraft': formatted_aircraft[:10]  # Limit to 10 closest aircraft
-                }
-                
-                return message
+        for aircraft in aircraft_list:
+            if aircraft.get('velocity') is None:
+                continue
+
+            eta_seconds = calculate_eta(
+                aircraft['distance_km'],
+                aircraft['velocity'],
+                aircraft.get('elevation_angle', 0)
+            )
+            if eta_seconds == float('inf'):
+                continue
+
+            icao24 = aircraft['icao24']
+            aircraft_type = resolve_aircraft_type(icao24)
+
+            altitude_ft = aircraft['baro_altitude'] * 3.28084 if aircraft['baro_altitude'] else 0
+            speed_kmh = aircraft['velocity'] * 3.6 if aircraft['velocity'] else 0
+
+            formatted_aircraft.append({
+                'icao24': icao24,
+                'callsign': aircraft.get('callsign', '').strip(),
+                'bearing': round(aircraft['bearing_from_home'], 1),
+                'distance_km': round(aircraft['distance_km'], 1),
+                'altitude_ft': round(altitude_ft),
+                'speed_kmh': round(speed_kmh),
+                'eta_seconds': round(eta_seconds),
+                'eta_minutes': round(eta_seconds / 60, 1),
+                'aircraft_type': aircraft_type,
+            })
+
+        formatted_aircraft.sort(key=lambda item: item['eta_seconds'])
+
+        message = {
+            'type': 'approaching_aircraft_list',
+            'timestamp': datetime.utcnow().isoformat(),
+            'aircraft_count': len(formatted_aircraft),
+            'aircraft': formatted_aircraft[:10],
+        }
+
+        return message
     
     async def broadcast_message(self, message: Dict[str, Any], tracking_only: bool = True) -> None:
         """
@@ -365,14 +350,15 @@ class AircraftTracker:
             await asyncio.sleep(Config.POLLING_INTERVAL)
     
     @require_auth
-    async def handle_client(self, websocket: WebSocketServerProtocol, path: str) -> None:
+    async def handle_client(self, websocket: WebSocketServerProtocol, path: Optional[str] = None) -> None:
         """
         Handle a new WebSocket client connection.
         
         Args:
             websocket: WebSocket connection
-            path: Request path
+            path: Request path (if available)
         """
+        path = path or getattr(websocket, 'path', '/')
         try:
             client_address = getattr(websocket, 'remote_address', 'unknown')
         except:
@@ -389,19 +375,11 @@ class AircraftTracker:
             'message': 'Connected to Brum Brum Tracker'
         }
         await websocket.send(json.dumps(welcome_msg))
-        
-        # Send last aircraft data if available, otherwise send searching message
+
+        # Send last aircraft data if available
         if self.last_aircraft_data:
             await websocket.send(json.dumps(self.last_aircraft_data))
-        else:
-            # Send initial searching message
-            searching_msg = {
-                'type': 'searching',
-                'timestamp': datetime.utcnow().isoformat(),
-                'message': 'Searching for aircraft...'
-            }
-            await websocket.send(json.dumps(searching_msg))
-        
+
         # Don't start polling yet - wait for client identification
         # Default to tracking client if not identified within 5 seconds
         asyncio.create_task(self._set_default_client_type(websocket))

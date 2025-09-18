@@ -79,38 +79,22 @@ class DatabaseOptimizer:
     def create_logbook_indexes(self) -> None:
         """Create optimized indexes for the logbook table."""
         cursor = self.connection.cursor()
-        
-        # Index on first_spotted for chronological queries
-        logger.info("Creating index on logbook.first_spotted...")
+
+        logger.info("Creating index on logbook.spotted_at...")
         cursor.execute("""
-            CREATE INDEX IF NOT EXISTS idx_logbook_first_spotted 
-            ON logbook(first_spotted DESC)
+            CREATE INDEX IF NOT EXISTS idx_logbook_spotted_at
+            ON logbook(spotted_at DESC)
         """)
-        
-        # Index on last_spotted for recent activity queries
-        logger.info("Creating index on logbook.last_spotted...")
+
+        logger.info("Creating index on logbook.aircraft_type...")
         cursor.execute("""
-            CREATE INDEX IF NOT EXISTS idx_logbook_last_spotted 
-            ON logbook(last_spotted DESC)
+            CREATE INDEX IF NOT EXISTS idx_logbook_aircraft_type
+            ON logbook(aircraft_type)
         """)
-        
-        # Index on sighting_count for popularity queries
-        logger.info("Creating index on logbook.sighting_count...")
-        cursor.execute("""
-            CREATE INDEX IF NOT EXISTS idx_logbook_sighting_count 
-            ON logbook(sighting_count DESC)
-        """)
-        
-        # Composite index for filtered queries by date
-        logger.info("Creating composite index on logbook(first_spotted, aircraft_type)...")
-        cursor.execute("""
-            CREATE INDEX IF NOT EXISTS idx_logbook_spotted_type 
-            ON logbook(first_spotted DESC, aircraft_type)
-        """)
-        
+
         self.connection.commit()
         logger.info("Logbook table indexes created")
-    
+
     def analyze_query_plans(self) -> None:
         """Analyze query execution plans for common queries."""
         cursor = self.connection.cursor()
@@ -128,16 +112,13 @@ class DatabaseOptimizer:
             
             # Logbook queries
             ("Get all logbook entries",
-             "SELECT * FROM logbook ORDER BY first_spotted DESC"),
+             "SELECT * FROM logbook ORDER BY spotted_at DESC"),
             
             ("Get recent logbook entries",
-             "SELECT * FROM logbook WHERE first_spotted > datetime('now', '-7 days')"),
-            
-            ("Get most spotted aircraft",
-             "SELECT * FROM logbook ORDER BY sighting_count DESC LIMIT 10"),
+             "SELECT * FROM logbook WHERE spotted_at > datetime('now', '-7 days')"),
             
             ("Get recently spotted aircraft",
-             "SELECT * FROM logbook ORDER BY last_spotted DESC LIMIT 10"),
+             "SELECT * FROM logbook ORDER BY spotted_at DESC LIMIT 10"),
         ]
         
         logger.info("\nQuery execution plans:")

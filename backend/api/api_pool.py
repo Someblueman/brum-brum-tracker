@@ -184,7 +184,15 @@ class APIConnectionPool:
         response = session.request(method, url, **kwargs)
         
         # Log response
-        logger.debug(f"Response: {response.status_code} in {response.elapsed.total_seconds():.2f}s")
+        elapsed = getattr(response, 'elapsed', None)
+        if hasattr(elapsed, 'total_seconds'):
+            try:
+                duration = float(elapsed.total_seconds())
+                logger.debug(f"Response: {getattr(response, 'status_code', 'unknown')} in {duration:.2f}s")
+            except (TypeError, ValueError):
+                logger.debug(f"Response: {getattr(response, 'status_code', 'unknown')}")
+        else:
+            logger.debug(f"Response: {getattr(response, 'status_code', 'unknown')}")
         
         return response
     

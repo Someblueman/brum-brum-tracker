@@ -66,6 +66,16 @@ class AuthManager:
         self.token_expiry = int(os.getenv('AUTH_TOKEN_EXPIRY', '3600'))  # 1 hour default
         self.valid_tokens = {}  # Store valid tokens in memory
         
+    def reload_from_env(self) -> None:
+        """Reload configuration from environment variables."""
+        self.auth_enabled = os.getenv('AUTH_ENABLED', 'false').lower() == 'true'
+        self.auth_username = os.getenv('AUTH_USERNAME', '')
+        self.auth_password_hash = self._hash_password(os.getenv('AUTH_PASSWORD', ''))
+        secret = os.getenv('AUTH_SECRET')
+        if secret:
+            self.auth_secret = secret
+        self.token_expiry = int(os.getenv('AUTH_TOKEN_EXPIRY', str(self.token_expiry)))
+
     def _hash_password(self, password: str) -> str:
         """
         Hash a password using SHA-256.
@@ -258,7 +268,8 @@ auth_manager = AuthManager()
 def require_auth(func):
     """Decorator to require authentication for WebSocket handlers."""
     @wraps(func)
-    async def wrapper(self, websocket, path):
+    async def wrapper(self, websocket, path=None):
+        auth_manager.reload_from_env()
         if auth_manager.is_enabled():
             # Send auth required message
             await websocket.send(json.dumps({
@@ -309,6 +320,7 @@ def require_auth(func):
                 return
         
         # Call the original handler
-        await func(self, websocket, path)
+        resolved_path = path if path is not None else getattr(websocket, 'path', '/')
+        await func(self, websocket, resolved_path)
     
     return wrapper
