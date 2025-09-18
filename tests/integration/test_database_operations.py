@@ -167,11 +167,11 @@ def test_cache_expiry(temp_db):
         INSERT INTO aircraft_cache (icao24, data, cached_at)
         VALUES (?, ?, ?)
     """, ('old123', '{"test": "data"}', old_time.isoformat()))
-    
+
+    conn.commit()
+
     # Add a recent entry
     add_to_cache('new123', {'test': 'recent'})
-    
-    conn.commit()
     
     # Old entry should not be retrievable
     old_data = get_aircraft_from_cache('old123')
@@ -196,12 +196,12 @@ def test_cleanup_old_cache(temp_db):
             INSERT INTO aircraft_cache (icao24, data, cached_at)
             VALUES (?, ?, ?)
         """, (f'old{i}', '{"test": "data"}', old_time.isoformat()))
-    
+
+    conn.commit()
+
     # Add recent entries
     for i in range(2):
         add_to_cache(f'new{i}', {'test': 'recent'})
-    
-    conn.commit()
     
     # Count before cleanup
     cursor.execute("SELECT COUNT(*) FROM aircraft_cache")

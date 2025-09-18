@@ -11,6 +11,7 @@ Tests the WebSocket server endpoints including:
 import asyncio
 import json
 import pytest
+import pytest_asyncio
 import websockets
 from unittest.mock import patch
 import os
@@ -22,7 +23,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 from backend.server import AircraftTracker
 
 
-@pytest.fixture
+@pytest_asyncio.fixture
 async def websocket_server():
     """Start a test WebSocket server."""
     tracker = AircraftTracker()

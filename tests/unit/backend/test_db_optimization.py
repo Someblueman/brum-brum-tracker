@@ -134,10 +134,8 @@ class TestDatabaseOptimization:
         indexes = optimizer.analyze_current_indexes()
         index_names = [idx[0] for idx in indexes]
         
-        assert 'idx_logbook_first_spotted' in index_names
-        assert 'idx_logbook_last_spotted' in index_names
-        assert 'idx_logbook_sighting_count' in index_names
-        assert 'idx_logbook_spotted_type' in index_names
+        assert 'idx_logbook_spotted_at' in index_names
+        assert 'idx_logbook_aircraft_type' in index_names
         
         optimizer.close()
     
@@ -202,10 +200,8 @@ class TestDatabaseOptimization:
         expected_indexes = [
             'idx_aircraft_last_updated',
             'idx_aircraft_type_updated',
-            'idx_logbook_first_spotted',
-            'idx_logbook_last_spotted',
-            'idx_logbook_sighting_count',
-            'idx_logbook_spotted_type'
+            'idx_logbook_spotted_at',
+            'idx_logbook_aircraft_type'
         ]
         
         for expected in expected_indexes:
@@ -220,7 +216,7 @@ class TestDatabaseOptimization:
         cursor = conn.cursor()
         
         # Measure query without indexes
-        cursor.execute("EXPLAIN QUERY PLAN SELECT * FROM logbook ORDER BY first_spotted DESC")
+        cursor.execute("EXPLAIN QUERY PLAN SELECT * FROM logbook ORDER BY spotted_at DESC")
         plan_before = cursor.fetchall()
         
         conn.close()
@@ -234,11 +230,11 @@ class TestDatabaseOptimization:
         cursor = conn.cursor()
         
         # Measure query with indexes
-        cursor.execute("EXPLAIN QUERY PLAN SELECT * FROM logbook ORDER BY first_spotted DESC")
+        cursor.execute("EXPLAIN QUERY PLAN SELECT * FROM logbook ORDER BY spotted_at DESC")
         plan_after = cursor.fetchall()
         
         # The query plan should mention using an index
         plan_text = str(plan_after)
-        assert 'idx_logbook_first_spotted' in plan_text or 'INDEX' in plan_text
+        assert 'idx_logbook_spotted_at' in plan_text or 'INDEX' in plan_text
         
         conn.close()
